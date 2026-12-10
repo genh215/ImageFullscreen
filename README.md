@@ -26,6 +26,8 @@
 
 - JPEG (`.jpg`, `.jpeg`)
 - PNG (`.png`)
+- TIFF (`.tif`, `.tiff`)
+- WebP (`.webp`)
 
 ## キーボード操作
 

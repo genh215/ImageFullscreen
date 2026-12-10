@@ -16,7 +16,7 @@ const TEXT: Color32 = Color32::from_rgb(239, 243, 249);
 const MUTED: Color32 = Color32::from_rgb(166, 180, 198);
 const ACCENT: Color32 = Color32::from_rgb(67, 121, 238);
 const ACCENT_TEXT: Color32 = Color32::from_rgb(161, 193, 255);
-const SUPPORTED_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png"];
+const SUPPORTED_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "tif", "tiff", "webp"];
 
 pub(super) fn configure_theme(ctx: &Context) {
     ctx.set_theme(egui::Theme::Dark);
@@ -125,23 +125,29 @@ impl ImageFullscreenApp {
                 self.start_row(ui);
             });
 
-        egui::CentralPanel::default()
-            .frame(
-                egui::Frame::new()
-                    .fill(BACKGROUND)
-                    .inner_margin(egui::Margin::symmetric(28, 22)),
-            )
+        egui::Panel::bottom("settings-interval")
+            .show_separator_line(false)
+            .frame(egui::Frame::new().fill(BACKGROUND).inner_margin(egui::Margin {
+                left: 28,
+                right: 28,
+                top: 0,
+                bottom: 14,
+            }))
             .show(ui, |ui| {
-                let list_height = (ui.available_height() - 285.0).clamp(96.0, 480.0);
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        ui.set_max_width(ui.available_width().min(1000.0));
-                        self.images_card(ui, list_height);
-                        ui.add_space(6.0);
-                        self.interval_card(ui);
-                        ui.add_space(4.0);
-                    });
+                ui.set_max_width(ui.available_width().min(1000.0));
+                self.interval_card(ui);
+            });
+
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(BACKGROUND).inner_margin(egui::Margin {
+                left: 28,
+                right: 28,
+                top: 22,
+                bottom: 14,
+            }))
+            .show(ui, |ui| {
+                ui.set_max_width(ui.available_width().min(1000.0));
+                self.images_card(ui);
             });
 
         let hovered_count = ui.ctx().input(|input| input.raw.hovered_files.len());
@@ -150,7 +156,7 @@ impl ImageFullscreenApp {
         }
     }
 
-    fn images_card(&mut self, ui: &mut egui::Ui, list_height: f32) {
+    fn images_card(&mut self, ui: &mut egui::Ui) {
         let mut thumbnail_request = None;
         card().show(ui, |ui| {
             ui.set_min_width(ui.available_width());
@@ -169,8 +175,11 @@ impl ImageFullscreenApp {
             });
             ui.add_space(12.0);
 
+            let footer_reserve = 10.0 + ui.spacing().item_spacing.y + ui.spacing().interact_size.y;
+            let list_box_height = (ui.available_height() - footer_reserve).max(78.0);
+
             if self.paths.is_empty() {
-                empty_list(ui, list_height);
+                empty_list(ui, list_box_height);
             } else {
                 egui::Frame::new()
                     .fill(FIELD)
@@ -178,13 +187,14 @@ impl ImageFullscreenApp {
                     .inner_margin(6)
                     .show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
+                        let list_inner_height = (list_box_height - 12.0).max(66.0);
+                        ui.spacing_mut().item_spacing.y = 4.0;
                         egui::ScrollArea::vertical()
                             .id_salt("image-list")
-                            .min_scrolled_height(list_height)
-                            .max_height(list_height)
+                            .min_scrolled_height(list_inner_height)
+                            .max_height(list_inner_height)
                             .auto_shrink([false, false])
-                            .show_rows(ui, 66.0, self.paths.len(), |ui, range| {
-                                ui.spacing_mut().item_spacing.y = 4.0;
+                            .show_rows(ui, 62.0, self.paths.len(), |ui, range| {
                                 for index in range {
                                     let path = &self.paths[index];
                                     let name = path
@@ -399,7 +409,7 @@ impl ImageFullscreenApp {
     fn choose_images(&mut self) {
         if let Some(paths) = rfd::FileDialog::new()
             .set_title("表示する画像を選択")
-            .add_filter("JPEG / PNG 画像", SUPPORTED_EXTENSIONS)
+            .add_filter("JPEG / PNG / TIFF / WebP 画像", SUPPORTED_EXTENSIONS)
             .pick_files()
         {
             self.add_paths(paths);
@@ -425,7 +435,7 @@ impl ImageFullscreenApp {
     pub(super) fn add_dropped_paths(&mut self, dropped_paths: Vec<PathBuf>) {
         let image_paths = collect_dropped_image_paths(dropped_paths);
         if image_paths.is_empty() {
-            self.error = Some("追加できる JPG / PNG 画像が見つからなかった。".to_owned());
+            self.error = Some("追加できる JPG / PNG / TIFF / WebP 画像が見つからなかった。".to_owned());
             return;
         }
         self.add_paths(image_paths);
@@ -548,7 +558,7 @@ fn empty_list(ui: &mut egui::Ui, height: f32) {
         ui.painter().text(
             Pos2::new(rect.left() + 56.0, rect.center().y + 12.0),
             egui::Align2::LEFT_CENTER,
-            "「画像を追加」またはドラッグ&ドロップで JPG / PNG を追加",
+            "「画像を追加」またはドラッグ&ドロップで JPG / PNG / TIFF / WebP を追加",
             FontId::proportional(12.0),
             MUTED,
         );
@@ -566,7 +576,7 @@ fn empty_list(ui: &mut egui::Ui, height: f32) {
     ui.painter().text(
         rect.center() + egui::vec2(0.0, 30.0),
         egui::Align2::CENTER_CENTER,
-        "「画像を追加」またはドラッグ&ドロップで JPG / PNG を追加",
+        "「画像を追加」またはドラッグ&ドロップで JPG / PNG / TIFF / WebP を追加",
         FontId::proportional(12.0),
         MUTED,
     );
@@ -652,7 +662,7 @@ fn draw_drop_overlay(ctx: &Context, hovered_count: usize) {
     painter.text(
         frame_rect.center() + egui::vec2(0.0, 40.0),
         egui::Align2::CENTER_CENTER,
-        "JPG / PNG 画像・フォルダに対応",
+        "JPG / PNG / TIFF / WebP 画像・フォルダに対応",
         FontId::proportional(13.0),
         MUTED,
     );

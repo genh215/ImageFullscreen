@@ -830,7 +830,7 @@ mod tests {
     }
 
     #[test]
-    fn jpeg_and_transparent_png_decode_with_expected_dimensions() {
+    fn supported_formats_decode_with_expected_dimensions() {
         for (image, format, alpha) in [
             (
                 image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
@@ -848,6 +848,24 @@ mod tests {
                     image::Rgba([20, 50, 220, 128]),
                 )),
                 image::ImageFormat::Png,
+                128,
+            ),
+            (
+                image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+                    8,
+                    4,
+                    image::Rgba([40, 180, 90, 128]),
+                )),
+                image::ImageFormat::Tiff,
+                128,
+            ),
+            (
+                image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+                    8,
+                    4,
+                    image::Rgba([200, 160, 30, 128]),
+                )),
+                image::ImageFormat::WebP,
                 128,
             ),
         ] {
@@ -922,6 +940,9 @@ mod tests {
         let unsupported = PathBuf::from("readme.txt");
         let second = PathBuf::from("diagram.png");
         let third = PathBuf::from("camera.jpeg");
+        let fourth = PathBuf::from("scan.tif");
+        let fifth = PathBuf::from("archive.TIFF");
+        let sixth = PathBuf::from("sticker.webp");
         send_dropped_files(
             &ctx,
             &mut app,
@@ -931,11 +952,14 @@ mod tests {
                 second.clone(),
                 first.clone(),
                 third.clone(),
+                fourth.clone(),
+                fifth.clone(),
+                sixth.clone(),
             ],
         );
 
-        assert_eq!(app.paths, vec![first, second, third]);
-        assert_eq!(app.marked, vec![false, false, false]);
+        assert_eq!(app.paths, vec![first, second, third, fourth, fifth, sixth]);
+        assert_eq!(app.marked, vec![false; 6]);
         assert!(app.error.is_none());
     }
 
@@ -951,7 +975,7 @@ mod tests {
         send_dropped_files(
             &ctx,
             &mut app,
-            vec![PathBuf::from("notes.txt"), PathBuf::from("anim.webp")],
+            vec![PathBuf::from("notes.txt"), PathBuf::from("icon.bmp")],
         );
 
         assert_eq!(app.paths, vec![existing]);
@@ -980,12 +1004,16 @@ mod tests {
         std::fs::create_dir_all(&sub).unwrap();
         let fixtures = Fixtures(dir.clone());
 
+        let img_c = fixtures.0.join("c.webp");
         let img_b = fixtures.0.join("b.png");
         let img_a = fixtures.0.join("A.JPG");
+        let img_d = fixtures.0.join("d.tif");
         let note = fixtures.0.join("note.txt");
         let nested_img = sub.join("nested.png");
+        std::fs::write(&img_c, b"webp").unwrap();
         std::fs::write(&img_b, b"png").unwrap();
         std::fs::write(&img_a, b"jpg").unwrap();
+        std::fs::write(&img_d, b"tif").unwrap();
         std::fs::write(&note, b"txt").unwrap();
         std::fs::write(&nested_img, b"png").unwrap();
 
@@ -993,8 +1021,8 @@ mod tests {
         let mut app = ImageFullscreenApp::default();
         send_dropped_files(&ctx, &mut app, vec![dir]);
 
-        assert_eq!(app.paths, vec![img_a, img_b]);
-        assert_eq!(app.marked, vec![false, false]);
+        assert_eq!(app.paths, vec![img_a, img_b, img_c, img_d]);
+        assert_eq!(app.marked, vec![false; 4]);
         assert!(app.error.is_none());
     }
 
@@ -1012,6 +1040,35 @@ mod tests {
 
         assert_eq!(app.paths, vec![existing]);
         assert!(app.error.is_none());
+    }
+
+    #[test]
+    fn settings_ui_fits_within_viewport_without_overflow() {
+        for size in [egui::vec2(860.0, 720.0), egui::vec2(600.0, 540.0)] {
+            for with_paths in [false, true] {
+                let ctx = Context::default();
+                settings::configure_theme(&ctx);
+                let mut app = ImageFullscreenApp::default();
+                if with_paths {
+                    app.add_paths(vec![PathBuf::from("a.webp"), PathBuf::from("b.tif")]);
+                }
+                let screen_rect = Rect::from_min_size(Pos2::ZERO, size);
+                for _ in 0..2 {
+                    let input = egui::RawInput {
+                        screen_rect: Some(screen_rect),
+                        events: vec![egui::Event::PointerMoved(screen_rect.center())],
+                        ..Default::default()
+                    };
+                    let mut output = ctx.run_ui(input, |ui| app.settings_ui(ui));
+                    output.textures_delta.clear();
+                    let used = ctx.globally_used_rect();
+                    assert!(
+                        used.bottom() <= screen_rect.bottom() + 1.0,
+                        "settings_ui overflowed vertically at {size:?} (with_paths={with_paths}): used={used:?}, screen={screen_rect:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
